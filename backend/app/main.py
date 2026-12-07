@@ -38,6 +38,7 @@ from .account_video_processing import run_worker as run_account_video_worker
 from .support_media import router as support_media_router
 from .seller_vip import router as seller_vip_router, run_worker as run_seller_vip_worker
 from .game_services import router as game_services_router, run_worker as run_game_services_worker
+from .game_service_connections import router as game_service_connections_router
 
 
 settings = get_settings()
@@ -172,6 +173,7 @@ app.include_router(about_router)
 app.include_router(support_media_router)
 app.include_router(seller_vip_router)
 app.include_router(game_services_router)
+app.include_router(game_service_connections_router)
 
 
 @app.get("/", include_in_schema=False)

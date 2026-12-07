@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     account_sales_enabled: bool = False
     account_secret_keys: dict[str, str] = Field(default_factory=dict, repr=False)
     account_secret_active_key: str = ""
+    # Same CPM1 project identifier as the owner's source; never sent to the UI.
+    cpm_firebase_api_key: str = Field(default="", repr=False)
+    game_service_session_minutes: int = Field(default=30, ge=5, le=60)
     account_secret_retention_days: int = Field(default=1, ge=1, le=30)
     account_video_storage: Literal["auto", "volume", "s3"] = "auto"
     # Existing Railway mount, NOT the PostgreSQL volume. No ephemeral fallback.

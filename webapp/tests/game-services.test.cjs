@@ -20,5 +20,12 @@ test('service frontend stores only request UUID and uses server quote/funding/ro
  const source=fs.readFileSync(path.resolve(__dirname,'../js/game-services.js'),'utf8');
  assert.match(source,/localStorage\.setItem\(storageKey\(code\), id\)/);assert.doesNotMatch(source,/localStorage\.setItem[^\n]*JSON\.stringify/);
  assert.match(source,/operations\/by-request/);assert.match(source,/quote_fingerprint: quote\.quote_fingerprint/);assert.match(source,/quote\.admin_free === true/);assert.doesNotMatch(source,/user\.role\s*===/);
- assert.match(source,/pollReads < 40/);assert.match(source,/!document\.hidden/);assert.doesNotMatch(source,/type\s*=\s*["']password/);
+ assert.match(source,/pollReads < 40/);assert.match(source,/!document\.hidden/);
+ assert.match(source,/password\.type = "password"/);assert.match(source,/password\.value = ""/);assert.match(source,/connections\/by-request/);
+});
+test('network result rendering uses only server-verified public fields',()=>{
+ const result=resultPresentation({kind:'cpm1_profile',source:'game_server',verified:true,profile_name:'Player',game_id:'AB1',game_money:20,game_coins:3,password:'NEVER_RENDER',auth:'NEVER_RENDER'});
+ assert.equal(result.metrics.length,2);assert(!JSON.stringify(result).includes('NEVER_RENDER'));assert.match(result.summary,/AB1/);
+ assert.equal(resultPresentation({kind:'cpm1_profile',source:'game_server',verified:false,password:'NEVER_RENDER'}),null);
+ const garage=resultPresentation({kind:'garage_inspect',source:'game_server',readonly:true,cars_count:0,cars:[]});assert.equal(garage.metrics[0][1],0);
 });

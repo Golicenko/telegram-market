@@ -10,6 +10,7 @@ import pytest
 
 from app import game_service_adapters as adapter
 from app.game_service_catalog import APPROVED_LOCAL_CODES, CATEGORIES, SERVICES, SOURCE_SHA256, is_local_service
+from app.game_cpm1_provider import PROFILE_CODES, CONTROL_CODES
 
 
 def inspect(raw):
@@ -24,12 +25,12 @@ def compare(expected, actual):
     return adapter.execute_local("garage_compare", safe)
 
 
-def test_complete_menu_catalog_has_only_two_actual_adapters():
+def test_complete_menu_catalog_separates_local_network_and_control_adapters():
     assert {row["code"] for row in CATEGORIES} == {"account", "economy", "cars", "unlocks", "generator", "garage", "history"}
     codes = [row["code"] for row in SERVICES]
     assert len(codes) == len(set(codes))
     assert APPROVED_LOCAL_CODES == {"garage_inspect", "garage_compare"}
-    assert {row["code"] for row in SERVICES if row["adapter"]} == APPROVED_LOCAL_CODES
+    assert {row["code"] for row in SERVICES if row["adapter"]} == APPROVED_LOCAL_CODES | PROFILE_CODES | CONTROL_CODES
     assert all(row["source_functions"] and row["source_lines"] for row in SERVICES)
     assert all(row["unavailable_reason"] for row in SERVICES if not row["adapter"])
     assert {f"cars_model_{number}" for number in (266, 263, 268, 267, 265, 276, 274, 275, 258, 264)} <= set(codes)

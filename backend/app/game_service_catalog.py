@@ -1,10 +1,11 @@
-"""Audited menu inventory. Provider-dependent operations are not executable adapters.
+"""Audited menu inventory and implemented offline/owner-bound CPM1 adapters.
 
 Source: cpm1_bot.py, SHA256 8830c3f5e52051d5ecd5127253b7f58ac71a6d940a9be96d6ae9f16b012bdac1.
-Only two existing diagnostic functions are separated from login/network access.
 Catalogue membership or administrator status cannot execute an absent adapter.
 Prices deliberately do not live here: the game-services financial policy owns them.
 """
+
+from .game_cpm1_provider import PROFILE_CODES, CONTROL_CODES
 
 SOURCE_SHA256 = "8830c3f5e52051d5ecd5127253b7f58ac71a6d940a9be96d6ae9f16b012bdac1"
 
@@ -24,6 +25,12 @@ CATEGORIES = (
     {"code": "history", "title": "История операций", "icon": "history",
      "description": "Сохранённые результаты, этапы выполнения и финансовый статус ваших операций."},
 )
+
+_DESCRIPTIONS = {'account': 'Подключение CPM1 и управление своим игровым аккаунтом. Пароль входа не сохраняется.',
+    'economy': 'Операции с игровыми деньгами, коинами и рейтингом подключённого аккаунта CPM1.',
+    'unlocks': 'Разблокировки профиля CPM1 с повторным чтением результата с сервера.',
+    'garage': 'Гараж подключённого аккаунта CPM1 и отдельные локальные инструменты JSON.'}
+CATEGORIES = tuple({**category, 'description': _DESCRIPTIONS.get(category['code'], category['description'])} for category in CATEGORIES)
 
 PROVIDER_UNAVAILABLE = (
     "Сетевой адаптер ещё не подключён и не проверен. "
@@ -118,6 +125,20 @@ SERVICES += (
 )
 
 APPROVED_LOCAL_CODES = frozenset({"garage_inspect", "garage_compare"})
+
+_NETWORK_DESCRIPTIONS = {
+    'account_login': 'Вход в собственный аккаунт CPM1 для выполнения услуг. Подключение не списывает AF; пароль не сохраняется.',
+    'account_saved_list': 'Ваши активные зашифрованные подключения CPM1 и срок их действия.',
+    'account_saved_switch': 'Выбор подключённого аккаунта для следующей операции.',
+    'account_saved_delete': 'Удалить только подключение из AutoFlow, не игровой аккаунт.',
+    'account_logout': 'Закрыть подключение CPM1 и удалить сохранённый токен из AutoFlow.',
+    'account_refresh': 'Получить актуальные данные своего профиля с сервера CPM1.',
+    'garage_cloud_inspect': 'Прочитать гараж своего подключённого аккаунта CPM1.',
+    'garage_cloud_export': 'Получить JSON своего гаража с сервера CPM1. Приватный файл доступен владельцу 30 минут.',
+}
+SERVICES = tuple({**service, 'adapter': service['code'], 'unavailable_reason': None,
+    'description': _NETWORK_DESCRIPTIONS.get(service['code'], service['description'].replace('В исходнике: ', '').replace('Операция из исходного раздела разблокировок; игровые данные не изменяются.', 'Изменение своего профиля CPM1; результат проверяется повторным чтением сервера.'))}
+    if service['code'] in PROFILE_CODES | CONTROL_CODES else service for service in SERVICES)
 
 
 def is_local_service(code):
