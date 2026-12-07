@@ -285,3 +285,21 @@ async def test_credential_shaped_or_nonfinite_result_is_not_saved_or_billed_agai
         wallet = bridge.session.scalar(select(Wallet).where(Wallet.user_id == user_id))
         assert wallet.available_balance == 190 and wallet.frozen_balance == 10
     assert not service.result_is_safe({"value": float("nan")})
+
+
+@pytest.mark.asyncio
+async def test_settlement_fails_closed_for_wrong_recipient_even_with_valid_claim(game_db):
+    bridge, buyer, other, _ = game_db
+    buyer_id, other_id = buyer.id, other.id
+    operation, _ = await service.create_operation(bridge, buyer_id, await start_payload(bridge, buyer_id))
+    claim = await service.claim_operation(bridge, operation.id)
+    assert not await service.settle_operation(bridge, operation.id, other_id, claim[1], "failed_released")
+    with bridge.session.begin():
+        assert operation.status == "running"
+        wallet = bridge.session.scalar(select(Wallet).where(Wallet.user_id == buyer_id))
+        assert wallet.available_balance == 190 and wallet.frozen_balance == 10
+        assert bridge.session.scalar(select(func.count()).select_from(WalletTransaction)) == 1
+    assert await service.settle_operation(bridge, operation.id, buyer_id, claim[1], "failed_released")
+    with bridge.session.begin():
+        assert operation.status == "failed_released"
+        assert wallet.available_balance == 200 and wallet.frozen_balance == 0

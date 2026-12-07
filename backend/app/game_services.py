@@ -358,7 +358,7 @@ async def settle_operation(session, operation_id, user_id, claim_token, outcome,
         await session.scalar(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
         row = await session.scalar(select(GameServiceOperation).where(GameServiceOperation.id == operation_id)
             .with_for_update().execution_options(populate_existing=True))
-        if not row or row.status != "running" or row.claim_token != claim_token:
+        if not row or row.user_id != user_id or row.status != "running" or row.claim_token != claim_token:
             return False
         if outcome == "succeeded" and not result_is_safe(result):
             outcome = "review_required"
