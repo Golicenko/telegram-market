@@ -548,3 +548,32 @@ async def test_manual_review_uses_atomic_existing_hold_and_audit_once(
         )
         assert bridge.session.scalar(select(func.count()).select_from(AdminAction)) == 1
         assert upstream.writes == 1
+
+
+@pytest.mark.asyncio
+async def test_old_admin_retry_cannot_replay_an_unknown_remote_write(network_db):
+    bridge, buyer, actor, upstream = network_db
+    buyer_id = buyer.id
+    with bridge.session.begin():
+        actor.role = "admin"
+    connected = await connection.connect(bridge, buyer_id, login_payload())
+    job, _ = await service.create_operation(
+        bridge, buyer_id, await remote_payload(bridge, buyer, connected["id"])
+    )
+    job_id = job.id
+    upstream.failure = "timeout"
+    assert await service.process_operation(bridge, job_id)
+    command = service.AdminBase(
+        request_id=uuid.uuid4(), confirmed=True, reason="Attempt old local retry route"
+    )
+    with pytest.raises(HTTPException) as error:
+        await service.apply_admin(bridge, actor, command, retry_id=job_id)
+    assert error.value.status_code == 409
+    assert not await service.process_operation(bridge, job_id)
+    with bridge.session.begin():
+        assert bridge.session.get(service.GameServiceOperation, job_id).status == "review_required"
+        wallet = bridge.session.scalar(select(Wallet).where(Wallet.user_id == buyer_id))
+        assert wallet.available_balance == 190 and wallet.frozen_balance == 10
+        assert bridge.session.scalar(select(func.count()).select_from(WalletTransaction)) == 1
+        assert bridge.session.scalar(select(func.count()).select_from(AdminAction)) == 0
+        assert upstream.writes == 1

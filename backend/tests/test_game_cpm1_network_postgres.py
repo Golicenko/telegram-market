@@ -9,7 +9,7 @@ from sqlalchemy import func, select, text
 
 from app import game_cpm1_provider as provider, game_service_connections as connection, game_services as service
 from app.config import get_settings
-from app.models import GameServiceDefinition, GameServiceOperation, Wallet, WalletTransaction
+from app.models import AdminAction, GameServiceDefinition, GameServiceOperation, Wallet, WalletTransaction
 from test_catalog_and_acceptance_postgres import client_app, headers
 from test_game_cpm1_network import Upstream, install_transport, login_payload, settings
 from test_game_services_postgres import seed
@@ -144,3 +144,42 @@ async def test_connection_migration_is_additive_and_existing_wallet_and_history_
             assert await conn.scalar(text('SELECT default_price_af FROM game_service_settings')) == 10
             assert await conn.scalar(text('SELECT count(*) FROM game_service_definitions WHERE enabled')) == len(provider.PROFILE_CODES) + 2
             assert await conn.scalar(text('SELECT count(*) FROM wallet_transactions')) == 0
+
+
+@pytest.mark.asyncio
+async def test_signed_legacy_retry_rejects_remote_review_without_touching_hold_or_provider(monkeypatch):
+    async with isolated_pg() as (_, sessions):
+        user, admin = [await signed_login(sessions, key) for key in (110031, 110032)]
+        await setup_network(sessions, user.id)
+        upstream = Upstream()
+        install_transport(monkeypatch, upstream)
+        app = client_app(sessions)
+        app.include_router(service.router)
+        app.include_router(connection.router)
+        app.dependency_overrides[get_settings] = lambda: settings(bot_token='referral-test-token', admin_id=admin.telegram_id)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://isolated') as client:
+            connected = (await client.post('/api/game-services/connections', headers=headers(user), json=login_payload().model_dump(mode='json'))).json()
+            data = {'service_code': 'economy_money', 'parameters': {'connection_id': str(connected['id']), 'value': 1234}}
+            quoted = (await client.post('/api/game-services/quote', headers=headers(user), json=data)).json()
+            accepted = await client.post('/api/game-services/operations', headers=headers(user),
+                json={**data, 'request_id': str(uuid.uuid4()), 'quote_fingerprint': quoted['quote_fingerprint']})
+            assert accepted.status_code == 200
+            job_id = uuid.UUID(accepted.json()['id'])
+            upstream.failure = 'timeout'
+            async with sessions() as session:
+                assert await service.process_operation(session, job_id)
+            command = {'request_id': str(uuid.uuid4()), 'confirmed': True, 'reason': 'Legacy retry must not repeat a remote write'}
+            url = f'/api/admin/game-services/operations/{job_id}/retry'
+            assert (await client.post(url, headers=headers(user), json=command)).status_code == 403
+            for _ in range(2):
+                assert (await client.post(url, headers=headers(admin), json=command)).status_code == 409
+            async with sessions() as session:
+                assert not await service.process_operation(session, job_id)
+            async with sessions() as session:
+                row = await session.get(GameServiceOperation, job_id)
+                assert row.status == 'review_required' and row.provider_write_started and row.attempts == 1
+                wallet = await session.scalar(select(Wallet).where(Wallet.user_id == user.id))
+                assert wallet.available_balance == 90 and wallet.frozen_balance == 10
+                assert await session.scalar(select(func.count()).select_from(WalletTransaction)) == 1
+                assert await session.scalar(select(func.count()).select_from(AdminAction)) == 0
+                assert upstream.writes == 1

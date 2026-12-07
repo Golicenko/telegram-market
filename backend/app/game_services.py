@@ -1,8 +1,8 @@
-"""Approved local utilities, durable jobs and the existing source-preserving AF wallet.
+"""Approved local/CPM1 utilities, durable jobs and the source-preserving AF wallet.
 
-No imported Telegram bot, game login, external executor, or client-owned status.
-Lock order: User -> configuration/Operation -> Wallet -> Notification. Local
-executors run outside DB transactions and may be safely recovered after restart.
+No imported Telegram bot, second wallet or client-owned financial status.
+Lock order: User -> configuration/Operation -> Wallet -> Notification. Executors
+run outside DB transactions; uncertain remote writes require review, never replay.
 """
 import asyncio
 import hashlib
@@ -685,7 +685,7 @@ async def apply_admin(session, admin, payload, *, service_code=None, retry_id=No
             await session.scalar(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
             operation = await session.scalar(select(GameServiceOperation).where(GameServiceOperation.id == retry_id)
                 .with_for_update().execution_options(populate_existing=True))
-            if operation.status != "review_required" or not approved(operation.service_code):
+            if operation.status != "review_required" or operation.service_code not in APPROVED_LOCAL_CODES or not approved(operation.service_code):
                 raise HTTPException(409, "Можно повторно проверить только локальную операцию с неподтверждённым результатом")
             before = {"status": operation.status, "attempts": operation.attempts}
             operation.status, operation.stage = "queued", "queued"
