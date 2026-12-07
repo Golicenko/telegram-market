@@ -30,13 +30,18 @@ from test_game_services import game_db  # noqa: F401
 from test_chat_lifecycle_db import db  # noqa: F401
 
 
-def settings():
+def settings(**overrides):
+    # Instantiate normally so Settings' server-owned administrator validator runs.
+    # model_copy(update=...) deliberately skips validation and would not merge ADMIN_ID.
     return Settings(
         _env_file=None,
-        bot_token="",
-        cpm_firebase_api_key="AIza" + "T" * 35,
-        account_secret_keys={"test": base64.b64encode(b"t" * 32).decode()},
-        account_secret_active_key="test",
+        **{
+            "bot_token": "",
+            "cpm_firebase_api_key": "AIza" + "T" * 35,
+            "account_secret_keys": {"test": base64.b64encode(b"t" * 32).decode()},
+            "account_secret_active_key": "test",
+            **overrides,
+        },
     )
 
 

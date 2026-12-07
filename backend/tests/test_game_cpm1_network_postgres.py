@@ -36,7 +36,7 @@ async def test_signed_connection_and_parallel_paid_operation_no_foreign_access_o
         await setup_network(sessions, user.id)
         upstream = Upstream()
         install_transport(monkeypatch, upstream)
-        configured = settings().model_copy(update={'bot_token': 'referral-test-token', 'admin_id': admin.telegram_id})
+        configured = settings(bot_token='referral-test-token', admin_id=admin.telegram_id)
         app = client_app(sessions)
         app.include_router(service.router)
         app.include_router(connection.router)

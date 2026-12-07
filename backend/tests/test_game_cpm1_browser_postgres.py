@@ -32,7 +32,7 @@ async def test_game_cpm1_full_ui_and_provider_contract(monkeypatch):
         app = client_app(sessions)
         app.include_router(service.router)
         app.include_router(connection.router)
-        configured = settings().model_copy(update={'bot_token': 'referral-test-token', 'admin_id': admin.telegram_id})
+        configured = settings(bot_token='referral-test-token', admin_id=admin.telegram_id)
         app.dependency_overrides[get_settings] = lambda: configured
         app.mount('/', StaticFiles(directory=root / 'webapp', html=True))
         listener = socket.socket()
