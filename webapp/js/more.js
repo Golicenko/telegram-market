@@ -56,10 +56,7 @@
       el.showModal(); return el;
     }
     function message(title, text) { const el = dialog(title); el.append(node("p", text), button("Понятно", () => el.close(), "publish-button")); }
-    function services() {
-      const el = dialog("🛠 Раздел обновляется");
-      el.append(node("p", "Мы работаем над этим разделом. Следите за новостями и обновлениями в нашем Telegram-канале:"), link("Следить за обновлениями", "https://t.me/AutoFlowStore", "more-channel"), button("Понятно", () => el.close(), "ghost-button"));
-    }
+    function services() { navigate("game-services"); }
     document.querySelectorAll("[data-more-page]").forEach(el => { el.onclick = () => navigate(el.dataset.morePage); });
     document.querySelector("[data-more-services]").onclick = services;
     function loadError(host, error, retry) { host.replaceChildren(node("p", error?.message || "Не удалось загрузить данные.", "more-status"), button("Попробовать снова", retry)); }

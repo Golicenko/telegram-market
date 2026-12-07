@@ -13,7 +13,7 @@ from sqlalchemy import Numeric, String, and_, cast, func, literal, or_, select, 
 from .admin_access import require_owner
 from .admin_operations import date_window
 from .database import AsyncSession, get_session
-from .models import (Deal, PublicationDraft, Referral, ReferralReward, StarPayment,
+from .models import (Deal, GameServiceOperation, PublicationDraft, Referral, ReferralReward, StarPayment,
                      TrainingPurchase, User, Wallet, WalletTransaction, WithdrawalRequest)
 from .training_analytics import confirmed_purchase
 from .withdrawal_support import profile_url, validated_username
@@ -25,6 +25,7 @@ LABELS = {
     "training_turnover": "Оплаченные обучения — оборот",
     "publication": "Опубликованные платные объявления",
     "vip": "VIP-подписки, закрепления и продления — списание AF",
+    "game_services": "Выполненные игровые услуги — AF из резерва",
     "car_commission": "Комиссия завершённых сделок",
     "owner_car": "Завершённые продажи автомобилей и аккаунтов владельца",
     "account_publication": "Дополнительные публикации аккаунтов — AF",
@@ -104,6 +105,12 @@ def operations(owner_id):
         row("training_turnover", training, training.created_at, training.price_af_coins, training.buyer_id,
             confirmed_purchase(), category="turnover"),
         pub,
+        row("game_services", GameServiceOperation, GameServiceOperation.finished_at,
+            GameServiceOperation.price_af, GameServiceOperation.user_id,
+            GameServiceOperation.status == "succeeded", GameServiceOperation.admin_free.is_(False),
+            GameServiceOperation.price_af > 0, wt.user_id == GameServiceOperation.user_id,
+            wt.transaction_type == "game_service_completed", wt.amount == 0,
+            category="platform_income").join(wt, wt.id == GameServiceOperation.completed_ledger_id),
         row("account_publication", wt, wt.created_at, -wt.amount, wt.user_id, wt.transaction_type == "account_publication", wt.amount < 0, category="platform_income"),
         row("account_vip", payment, paid_at, payment.xtr_amount, payment.user_id, payment.status == "account_vip", paid_receipt, unit="Stars", category="platform_income"),
         row("vip", wt, wt.created_at, -wt.amount, wt.user_id,

@@ -11,6 +11,77 @@ class Base(DeclarativeBase):
     pass
 
 
+class GameServiceSettings(Base):
+    __tablename__ = "game_service_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    default_price_af: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=10, server_default="10")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    __table_args__ = (CheckConstraint("id = 1 AND default_price_af > 0 AND version > 0", name="ck_game_service_settings"),)
+
+
+class GameServiceDefinition(Base):
+    __tablename__ = "game_service_definitions"
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    price_override_af: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    __table_args__ = (CheckConstraint("(price_override_af IS NULL OR price_override_af > 0) AND version > 0", name="ck_game_service_definition"),)
+
+
+class GameServiceOperation(Base):
+    __tablename__ = "game_service_operations"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    service_code: Mapped[str] = mapped_column(ForeignKey("game_service_definitions.code", ondelete="RESTRICT"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    parameters: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    parameter_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    quote_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    price_af: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    admin_free: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    funding_purchased: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=0, server_default="0")
+    funding_earned: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=0, server_default="0")
+    funding_bonus: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued", index=True)
+    stage: Mapped[str] = mapped_column(String(40), nullable=False, default="queued")
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(String(300))
+    claim_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    reserved_ledger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("wallet_transactions.id", ondelete="RESTRICT"), unique=True)
+    completed_ledger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("wallet_transactions.id", ondelete="RESTRICT"), unique=True)
+    released_ledger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("wallet_transactions.id", ondelete="RESTRICT"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id", name="uq_game_service_operation_request"),
+        CheckConstraint("status IN ('queued','running','succeeded','failed_released','review_required')", name="ck_game_service_operation_status"),
+        CheckConstraint("price_af >= 0 AND funding_purchased >= 0 AND funding_earned >= 0 AND funding_bonus >= 0 AND price_af = funding_purchased + funding_earned + funding_bonus", name="ck_game_service_funding"),
+        CheckConstraint("(admin_free AND price_af = 0 AND reserved_ledger_id IS NULL AND completed_ledger_id IS NULL AND released_ledger_id IS NULL) OR (NOT admin_free AND price_af > 0 AND reserved_ledger_id IS NOT NULL)", name="ck_game_service_payment_mode"),
+        CheckConstraint("status != 'succeeded' OR admin_free OR completed_ledger_id IS NOT NULL", name="ck_game_service_completed_ledger"),
+        CheckConstraint("status != 'failed_released' OR admin_free OR released_ledger_id IS NOT NULL", name="ck_game_service_released_ledger"),
+        CheckConstraint("attempts >= 0", name="ck_game_service_attempts"),
+        Index("ix_game_service_user_created", "user_id", "created_at"),
+        Index("ix_game_service_worker", "status", "claimed_at"),
+    )
+
+
+class GameServiceAdminCommand(Base):
+    __tablename__ = "game_service_admin_commands"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    admin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    parameters: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    __table_args__ = (UniqueConstraint("admin_id", "request_id", name="uq_game_service_admin_request"),)
+
+
 class SellerVipPlan(Base):
     __tablename__ = "seller_vip_plans"
     code: Mapped[str] = mapped_column(String(32), primary_key=True)

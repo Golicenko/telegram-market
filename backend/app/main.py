@@ -37,6 +37,7 @@ from .about import router as about_router
 from .account_video_processing import run_worker as run_account_video_worker
 from .support_media import router as support_media_router
 from .seller_vip import router as seller_vip_router, run_worker as run_seller_vip_worker
+from .game_services import router as game_services_router, run_worker as run_game_services_worker
 
 
 settings = get_settings()
@@ -90,6 +91,7 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(run_startup_job("publication_recovery", run_publication_worker)),
         asyncio.create_task(run_startup_job("vip_recovery", run_promotion_worker)),
         asyncio.create_task(run_startup_job("seller_vip_expiry", run_seller_vip_worker)),
+        asyncio.create_task(run_startup_job("game_service_jobs", run_game_services_worker)),
     ]
     try:
         yield
@@ -169,6 +171,7 @@ app.include_router(listing_details_router)
 app.include_router(about_router)
 app.include_router(support_media_router)
 app.include_router(seller_vip_router)
+app.include_router(game_services_router)
 
 
 @app.get("/", include_in_schema=False)

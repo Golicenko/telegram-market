@@ -148,6 +148,7 @@ async def claim_delivery(session, user_id, now):
             latest = eligible[0]
             text = latest.body
             params = ({"view": "seller-vip"} if latest.notification_type.startswith("seller_vip_") else
+                      {"view": "game-services"} if latest.notification_type == "game_service_result" else
                       {"vip_renewal": latest.payload["renewal_id"]} if latest.notification_type == "vip_expired" else
                       {"admin_user_id": latest.payload["seller_id"]}
                       if latest.notification_type in {"seller_blocked_bot", "seller_notice_failed"} else

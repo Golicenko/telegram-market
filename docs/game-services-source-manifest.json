@@ -1,0 +1,11 @@
+{
+  "source_file": "cpm1_bot.py",
+  "sha256": "8830c3f5e52051d5ecd5127253b7f58ac71a6d940a9be96d6ae9f16b012bdac1",
+  "bytes": 620760,
+  "lines": 10994,
+  "audit_method": "Static AST and source review; original not imported or executed",
+  "original_unchanged": true,
+  "private_archive": "Byte-identical local archive outside the Git repository and Docker build context",
+  "source_credentials_copied_to_repository": false,
+  "market_registration_or_currency_replaced": false
+}
