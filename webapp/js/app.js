@@ -3,7 +3,7 @@
   const primaryViews = new Set(["market", "unique", "training", "accounts", "profile", "more"]);
 
   const api = window.AutoFlowApi;
-  let referralsPage, morePages;
+  let referralsPage, morePages, gameServices;
   const track = window.AutoFlowAnalytics.create(api, () => ({
     ready: Boolean(state.me && state.serverAvailable), staff: Boolean(adminTabs().length),
     platform: telegram?.platform, source: state.currentView.startsWith("training") ? "training" : ["listing-detail", "deal-chat"].includes(state.currentView) ? "listing" : "navigation",
@@ -309,6 +309,7 @@
   function bindEvents() {
     ensureBroadcastAdminUi();
     if (window.AutoFlowMore) getMorePages().mountAdmin();
+    if (window.AutoFlowGameServices) getGameServices().mountAdmin();
     const trainingForm = document.getElementById("trainingForm");
     const trainingVideoInput = ensureTrainingVideoInput(trainingForm);
     ensureTrainingTelegramUploadUi();
@@ -491,7 +492,7 @@
     if (["deal_id", "conversation_id", "listing_id", "training_id", "support_deal_id", "support_case", "admin_user_id"].some(key => launchParams.has(key))) return;
     const view = launchParams.get("view");
     launchParams.delete("view");
-    if (["profile", "market", "unique", "training", "more", "referrals", "seller-vip", "about", "help", "settings", "topup"].includes(view)) await navigate(view);
+    if (["profile", "market", "unique", "training", "more", "referrals", "seller-vip", "about", "game-services", "help", "settings", "topup"].includes(view)) await navigate(view);
     else if (view === "support") await openSupport();
   }
 
@@ -899,6 +900,14 @@ function handleClick(event) {
     });
     return morePages;
   }
+  function getGameServices() {
+    gameServices ||= window.AutoFlowGameServices.create({
+      api, notify: notifyToast, createRequestId, userId: () => state.me?.user.id,
+      topup: () => openSecondary("topup"),
+      async refreshWallet() { state.me = await api.request("/me"); renderBalance(); renderUser(); },
+    });
+    return gameServices;
+  }
   function syncReferralsPage(viewName) {
     if (!referralsPage && viewName === "referrals") {
       referralsPage = window.AutoFlowReferrals.create({
@@ -921,6 +930,8 @@ function handleClick(event) {
     if (window.AutoFlowDealConfirmation.dismiss()) return;
     if (referralsPage?.dismiss()) return;
     if (morePages?.dismiss()) return;
+    if (gameServices?.dismiss()) return;
+    if (state.currentView === "game-services" && gameServices?.back()) return;
     const publicationModal = document.querySelector("dialog.publication-modal[open]");
     if (publicationModal) { publicationModal.dispatchEvent(new Event("cancel", { cancelable: true })); return; }
     if (elements.purchaseModal?.open) { await closePurchaseFlow(); return; }
@@ -990,7 +1001,7 @@ function handleClick(event) {
     if (viewName !== "deal-chat") document.body.classList.remove("deal-details-required");
     document.body.classList.toggle("admin-open", viewName === "admin");
     document.body.classList.toggle("profile-open", viewName === "profile");
-    document.body.classList.toggle("more-open", ["referrals", "seller-vip"].includes(viewName));
+    document.body.classList.toggle("more-open", ["referrals", "seller-vip", "game-services"].includes(viewName));
     document.body.classList.toggle("more-menu-open", viewName === "more");
     document.body.classList.toggle("car-detail-open", viewName === "listing-detail" && state.selectedListing?.product_kind !== "account");
     document.body.classList.toggle("listing-native-back", Boolean(telegram?.initData && telegram?.BackButton?.show));
@@ -999,7 +1010,7 @@ function handleClick(event) {
       view.hidden = !active;
       view.classList.toggle("is-active", active);
     });
-    const navView = ["referrals", "seller-vip", "about"].includes(viewName) ? "more" : ["add", "account-editor", "deal-chat", "listing-detail"].includes(viewName) ? "market" : ["training-detail", "training-editor", "training-purchase"].includes(viewName) ? "training" : ["wallet", "topup", "withdraw", "admin", "support", "activity", "help"].includes(viewName) ? "profile" : viewName;
+    const navView = ["referrals", "seller-vip", "about", "game-services"].includes(viewName) ? "more" : ["add", "account-editor", "deal-chat", "listing-detail"].includes(viewName) ? "market" : ["training-detail", "training-editor", "training-purchase"].includes(viewName) ? "training" : ["wallet", "topup", "withdraw", "admin", "support", "activity", "help"].includes(viewName) ? "profile" : viewName;
     elements.navButtons.forEach((button) => {
       const active = button.dataset.navTarget === navView;
       button.classList.toggle("is-active", active);
@@ -1015,9 +1026,10 @@ function handleClick(event) {
     if (viewName === "deal-chat") updateChatViewport();
     if (viewName === "withdraw") void loadWithdrawalBalance();
     updateFloatingChatVisibility();
-    syncReferralHeader(["referrals", "seller-vip"].includes(viewName));
+    syncReferralHeader(["referrals", "seller-vip", "game-services"].includes(viewName));
     syncReferralsPage(viewName);
     if (window.AutoFlowMore) getMorePages().setActive(viewName);
+    if (window.AutoFlowGameServices) getGameServices().setActive(viewName);
     syncBackNavigation();
     if (viewName === "profile") switchProfileTab("listings");
     if (viewName === "add") void loadPublicationOptions();
@@ -1423,7 +1435,7 @@ function handleClick(event) {
   }
 
   function adminTabs() {
-    return state.me?.admin_access?.tabs || (state.me?.user.role === "admin" ? ["overview", "analytics", "users", "training", "listings", "deals", "withdrawals", "support", "audit", "advertisement", "broadcasts", "feedback", "seller-vip"] : []);
+    return state.me?.admin_access?.tabs || (state.me?.user.role === "admin" ? ["overview", "analytics", "users", "training", "listings", "deals", "withdrawals", "support", "audit", "advertisement", "broadcasts", "feedback", "seller-vip", "game-services"] : []);
   }
 
   async function loadAdminPlatformSummary() {
@@ -2799,6 +2811,9 @@ function handleClick(event) {
       star_payment_credit: "⭐ Пополнение",
       referral_milestone: "👥 Награда за приглашения",
       seller_vip_purchase: "👑 Покупка VIP-подписки",
+      game_service_reserved: "🛠 Игровая услуга — резерв средств",
+      game_service_completed: "✅ Услуга выполнена — оплата из резерва, не повторное списание",
+      game_service_released: "↩️ Игровая услуга — возврат резерва",
       referral_commission: "👥 Реферальный бонус",
       refund: "↩️ Возврат",
       seller_timeout_refund: "↩️ Возврат",
@@ -4103,7 +4118,7 @@ async function hideCurrentConversation() {
     state.referralHeaderObserver?.disconnect();
     if (!active) { document.getElementById("headerAvatarName").style.removeProperty("max-width"); return; }
     state.layoutReferralHeader ||= () => {
-      if (!["referrals", "seller-vip"].includes(state.currentView)) return;
+      if (!["referrals", "seller-vip", "game-services"].includes(state.currentView)) return;
       const name = document.getElementById("headerAvatarName"), balance = document.querySelector(".header-balance");
       // Both offsets are relative to appHeader. Reserve the real wallet width,
       // not a guessed width that fails for a long name or a large balance.
@@ -5795,6 +5810,7 @@ async function hideCurrentConversation() {
       deals: loadAdminDeals, withdrawals: loadAdminWithdrawals, support: loadAdminSupport, feedback: loadAdminFeedback,
       advertisement: loadAdvertisementAdmin, training: () => loadAdminTraining(state.adminTrainingFilter), broadcasts: loadAdminBroadcasts,
       "seller-vip": () => getMorePages().loadAdmin(),
+      "game-services": () => getGameServices().loadAdmin(),
     };
     const panel = document.querySelector(`[data-admin-panel="${tab}"]`);
     panel?.querySelector(".admin-load-error")?.remove(); panel?.setAttribute("aria-busy", "true");
@@ -6002,7 +6018,7 @@ async function hideCurrentConversation() {
     const value = Number(state.me?.wallet.available_balance || 0).toFixed(2);
     document.querySelectorAll("[data-balance]").forEach((node) => { node.textContent = value; });
     document.querySelector(".profile-wallet")?.classList.toggle("is-large-balance", value.length > 9);
-    if (["referrals", "seller-vip"].includes(state.currentView)) state.layoutReferralHeader?.();
+    if (["referrals", "seller-vip", "game-services"].includes(state.currentView)) state.layoutReferralHeader?.();
   }
 
   function renderUser() {
