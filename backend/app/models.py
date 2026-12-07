@@ -29,6 +29,23 @@ class GameServiceDefinition(Base):
     __table_args__ = (CheckConstraint("(price_override_af IS NULL OR price_override_af > 0) AND version > 0", name="ck_game_service_definition"),)
 
 
+class GameServiceConnection(Base):
+    __tablename__ = "game_service_connections"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(24), nullable=False, default="connecting")
+    auth_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    label: Mapped[str | None] = mapped_column(String(160))
+    account_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    secret_key_id: Mapped[str | None] = mapped_column(String(64))
+    secret_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (UniqueConstraint("user_id", "request_id", name="uq_game_service_connection_request"),
+                     CheckConstraint("state IN ('connecting','active','failed','revoked','expired')", name="ck_game_service_connection_state"))
+
+
 class GameServiceOperation(Base):
     __tablename__ = "game_service_operations"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -38,6 +55,11 @@ class GameServiceOperation(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     parameters: Mapped[dict] = mapped_column(JSONB, nullable=False)
     parameter_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("game_service_connections.id", ondelete="RESTRICT"))
+    provider_account_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    provider_write_started: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    private_key_id: Mapped[str | None] = mapped_column(String(64))
+    private_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
     quote_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     price_af: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     admin_free: Mapped[bool] = mapped_column(Boolean, nullable=False)
